@@ -1,5 +1,7 @@
 # mack.link modernization analysis
 
+> **Note (Sep 2026):** paths below predate the `apps/` move (`worker/` → `apps/worker/`, `admin/` → `apps/admin/`). Items #10, #11 (the `App.css` part) and #16, and the `.github/CI.md` staleness, were addressed in the layout cleanup.
+
 Independent, evidence-based modernization analysis as of May 2026. Picks up
 mid-stride after PRs #37–#40 (audit remediation → Static Assets binding →
 Cloudflare Access auth → native rate-limit + D1 Sessions API + CSP nonces +

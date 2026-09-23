@@ -1,374 +1,139 @@
 # Deployment Guide 🚀
 
-Production deployment guide for link.mackhaymond.co on Cloudflare.
+How link.mackhaymond.co is hosted, deployed and operated. For local
+development see [DEVELOPMENT.md](./DEVELOPMENT.md).
 
-## Overview
+## Hosting topology
 
-The system consists of a single Cloudflare Worker that:
-1. **Handles redirects** - Short URL to destination redirects
-2. **Serves the API** - RESTful endpoints for link management
-3. **Hosts the admin UI** - React admin panel served from `/admin`
-4. **Manages authentication** - GitHub OAuth integration
-5. **Stores data** - Cloudflare D1 (SQLite) database
+Everything is one Cloudflare Worker, configured in
+[`apps/worker/wrangler.jsonc`](../apps/worker/wrangler.jsonc). A deploy is
+the source of truth for all of it except the Access app.
 
-## Prerequisites
+| Piece | Value |
+|---|---|
+| Worker | `mack-link` (`apps/worker/src/index.js`) |
+| Route | `link.mackhaymond.co/*` on zone `mackhaymond.co` |
+| `workers_dev` / `preview_urls` | `false` — no `*.workers.dev` or preview URLs that would sidestep Access |
+| Admin SPA | Static Assets binding `ASSETS` → `apps/admin/dist` (`run_worker_first: true`, SPA fallback) |
+| Database | D1 `mack-link`, binding `DB` |
+| Rate limits | Native Rate-Limit bindings `RL_LINKS_CREATE` (10/min), `RL_LINKS_MUTATE` (30/min), `RL_LINKS_BULK` (10/min), `RL_PASSWORD_VERIFY` (10/min) |
+| Cron | `0 3 * * *` — purge analytics older than `ANALYTICS_RETENTION_DAYS`, expired password sessions, expired links |
+| Vars | `ALLOWED_ORIGINS`, `ANALYTICS_RETENTION_DAYS`, `TEAM_DOMAIN`, `POLICY_AUD` |
+| Auth | Cloudflare Access app in front of `/admin*` and `/api/*` (dashboard, not in repo) |
+| Observability | Workers Logs enabled, 10% head sampling |
 
-- Cloudflare account
-- Custom domain (optional but recommended)  
-- GitHub repository with your code
-- GitHub OAuth app configured
-- GitHub repository secrets configured (see [GITHUB_SECRETS.md](./GITHUB_SECRETS.md))
+The Worker has **no secrets**. Request routing:
 
-## 1. Automated Deployment (Recommended)
+- `/` → marketing homepage (rendered by the Worker)
+- `/admin/*` → SPA from the `ASSETS` binding
+- `/api/*` → REST API ([API.md](./API.md))
+- `/{shortcode}` → redirect (password prompt / 403 / 410 as needed)
 
-The project includes GitHub Actions for automated CI/CD deployment:
+## Cloudflare Access
 
-1. **Configure Repository Secrets** - See [GITHUB_SECRETS.md](./GITHUB_SECRETS.md)
-2. **Push to main branch** - Triggers automatic deployment
-3. **Monitor in Actions tab** - View build and deployment status
+Access authenticates admins at the edge; the Worker only verifies the
+`Cf-Access-Jwt-Assertion` header. In Zero Trust → Access → Applications:
 
-The CI automatically:
-- Builds the admin UI with production environment variables
-- Embeds the admin assets into the worker
-- Deploys to Cloudflare Workers
-- Runs smoke tests
+- One self-hosted app covering `link.mackhaymond.co/admin` and
+  `link.mackhaymond.co/api`, with an Allow policy for the owner's email
+  (GitHub as the identity provider).
+- `/api/password/verify` must stay public (Bypass) so anonymous visitors
+  can unlock password-protected links.
+- Copy the team domain and the app's Application Audience (AUD) tag into
+  `TEAM_DOMAIN` and `POLICY_AUD` in `wrangler.jsonc`.
 
-## 2. Manual Deployment
+See [SECURITY.md](../SECURITY.md) for the full path-coverage table.
 
-### Setup Wrangler CLI
+## CI/CD
 
-```bash
-# Install via npm workspaces (preferred)
-npm ci
+GitHub Actions, Node version from `.nvmrc` (22):
 
-# Or install globally
-npm install -g wrangler@latest
+- **`.github/workflows/ci.yml`** — on every push: `npm ci`, `npm run lint`,
+  `npm run build`, `npm test`. On `main` only, a `deploy` job (GitHub
+  Environment `production`) runs `npm run deploy` — builds the SPA and
+  deploys the Worker script, assets, route and cron with the
+  lockfile-pinned wrangler — then smoke-tests `/` and `/admin` (200 or 302
+  to Access).
+- **`.github/workflows/health.yml`** — daily at 02:00 UTC (and on manual
+  dispatch): `npm run validate:prod`.
 
-# Authenticate with Cloudflare
-npx wrangler login
-```
+There is no staging environment and no PR preview. Pushing to `main` is
+deploying to production.
 
-### Configure Worker
+### GitHub secrets
 
-Edit `worker/wrangler.jsonc`:
-```json
-{
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "mack-link",
-  "main": "src/index.js",
-  "compatibility_date": "2025-09-03",
-  "observability": {
-    "enabled": true
-  },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "mack-link",
-      "database_id": "your_d1_database_id"
-    }
-  ],
-  "vars": {
-    "GITHUB_CLIENT_ID": "your_github_client_id",
-    "AUTHORIZED_USER": "your_github_username",
-    "SESSION_COOKIE_NAME": "__Host-link_session",
-    "SESSION_MAX_AGE": "28800"
-  }
-}
-```
+Repo → Settings → Secrets and variables → Actions:
 
-### Create D1 Database
+| Secret | Value |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | API token with **Account › Workers Scripts: Edit**, **Zone › Workers Routes: Edit** (zone `mackhaymond.co`) and **Account › D1: Edit** |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
 
-```bash
-cd worker
+That is the whole secret surface. Older secrets (`OAUTH_CLIENT_ID`,
+`OAUTH_CLIENT_SECRET`, `JWT_SECRET`, `CF_WORKERS_SUBDOMAIN`) are unused and
+can be deleted.
 
-# Create D1 database
-npx wrangler d1 create mack-link
+## Database migrations
 
-# Copy the returned database ID to wrangler.jsonc
-# Apply schema
-npm run db:apply
-```
-
-For local development:
-```bash
-# Apply schema to local development database
-npm run db:apply:local
-```
-
-### Set Secrets
+CI does **not** migrate D1. Apply schema changes by hand before merging
+code that depends on them:
 
 ```bash
-# Set GitHub OAuth client secret
-echo "your_github_client_secret" | npx wrangler secret put GITHUB_CLIENT_SECRET
-
-# Set JWT secret for session cookies
-echo "your_random_jwt_secret" | npx wrangler secret put JWT_SECRET
+npm run db:apply:prod     # runs apps/worker/scripts/migrate.mjs --remote
 ```
 
-Note: The GitHub Client ID is set as a public environment variable in `wrangler.jsonc`.
+The runner applies `apps/worker/src/migrations/NNN_*.sql` in order and
+records each in a `migrations` table, so re-running is safe. It is not
+compatible with `wrangler d1 migrations`.
 
-### Build and Deploy Worker
+Other D1 helpers:
 
-From the project root (recommended):
 ```bash
-# Build admin UI and embed in worker, then deploy
+npm run db:q:prod --sql="SELECT COUNT(*) FROM links"
+npm run db:reconcile:analytics:prod   # fix analytics counter drift
+npm -w @mack-link/worker exec -- wrangler d1 export mack-link --remote --output=backup.sql
+```
+
+D1 read replication is an optional dashboard toggle (D1 → Settings); the
+`/api/*` code path uses the Sessions API and works either way.
+
+## Manual deploy
+
+```bash
+npx wrangler login        # or export CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID
 npm run deploy
+npm run validate:prod
 ```
 
-From the worker directory (advanced):
-```bash
-cd worker
-# Ensure admin assets are built and embedded
-npm run build:admin
-# Deploy worker
-npx wrangler deploy --config wrangler.jsonc
-```
-
-### Custom Domain (Optional)
-
-1. Go to Cloudflare Dashboard → Workers & Pages
-2. Select your worker
-3. Go to Settings → Triggers
-4. Add Custom Domain
-5. Enter your domain (e.g., `link.mackhaymond.co`)
-
-The admin UI will be available at `https://your-domain.com/admin`
-
-## 3. DNS Configuration
-
-If using custom domains, configure DNS in Cloudflare:
-
-### For Your Short URL Domain
-```
-Type: AAAA
-Name: link (or @ for root domain)
-Content: 100:: (Cloudflare proxy)
-Proxy: Enabled
-```
-
-## 4. GitHub OAuth Configuration
-
-Update your GitHub OAuth app settings:
-
-1. Go to [GitHub Developer Settings](https://github.com/settings/developers)
-2. Select your OAuth app
-3. Update URLs:
-   - **Homepage URL**: `https://link.mackhaymond.co/admin`
-   - **Authorization callback URL**: `https://link.mackhaymond.co/admin/auth/callback`
-
-Notes:
-- The admin interface is served from the same domain as your worker at `/admin`.
-- The app initiates OAuth at `/api/auth/github` and handles the callback from the admin route, which then calls `/api/auth/callback` server-side.
-
-## 5. SSL/HTTPS Configuration
-
-Cloudflare automatically provides SSL certificates:
-
-1. Go to SSL/TLS → Overview
-2. Set encryption mode to "Full (strict)"
-3. Enable "Always Use HTTPS"
-4. Configure HSTS if desired
-
-## 6. Performance Optimization
-
-### Caching Strategy
-
-The worker automatically implements caching:
-- **Short URL redirects**: Cached at edge for fast redirects
-- **Static assets**: Admin UI assets cached with appropriate headers
-- **API responses**: Configured per endpoint
-
-### Admin UI Optimization
-
-The build process includes optimizations:
-- Code splitting for vendor libraries
-- Asset compression and minification
-- Optimal chunk sizes for Cloudflare Workers
-
-See `admin/vite.config.js` for current configuration.
-
-## 7. Monitoring and Analytics
-
-### Enable Analytics
-
-1. Go to Analytics & Logs in Cloudflare Dashboard
-2. Enable Web Analytics for your domains
-3. Configure alerts for error rates
-
-### Worker Monitoring
-
-```javascript
-// Add to your worker for custom metrics
-export default {
-  async fetch(request, env, ctx) {
-    const start = Date.now();
-    
-    try {
-      const response = await handleRequest(request, env);
-      
-      // Log success metrics
-      console.log(`Request completed in ${Date.now() - start}ms`);
-      
-      return response;
-    } catch (error) {
-      // Log error metrics
-      console.error('Request failed:', error);
-      throw error;
-    }
-  }
-};
-```
-
-## 8. Continuous Deployment
-
-### GitHub Actions (Automated)
-
-The repository includes CI/CD pipeline:
-
-1. **Push to `main` branch** triggers deployment
-2. **Validation job** runs tests and linting
-3. **Deploy job** builds and deploys to Cloudflare Workers
-4. **Smoke tests** verify deployment health
-
-View deployment status in the **Actions** tab of your GitHub repository.
-
-### Manual Deployment
-
-```bash
-# From project root
-npm run deploy
-
-# Or step by step
-npm run build
-npm -w worker run deploy
-```
-
-## 9. Environment Management
-
-### Production Secrets
-
-Set via Wrangler CLI:
-```bash
-echo "your_github_client_secret" | npx wrangler secret put GITHUB_CLIENT_SECRET
-echo "your_random_jwt_secret" | npx wrangler secret put JWT_SECRET
-```
-
-### GitHub Repository Secrets
-
-Required for CI/CD (see [GITHUB_SECRETS.md](./GITHUB_SECRETS.md)):
-- `CLOUDFLARE_API_TOKEN`
-- `CLOUDFLARE_ACCOUNT_ID`
-- `OAUTH_CLIENT_ID`
-- `OAUTH_CLIENT_SECRET`
-- `JWT_SECRET`
-
-### Development vs Production
-
-**Development:**
-- Worker: `http://localhost:8787`
-- Admin: `http://localhost:8787/admin` or `http://localhost:5173`
-- OAuth callback: `http://localhost:8787/auth/callback`
-
-**Production:**
-- Worker: `https://link.mackhaymond.co`
-- Admin: `https://link.mackhaymond.co/admin`
-- OAuth callback: `https://link.mackhaymond.co/auth/callback`
-
-## 10. Data Management
-
-### Database Schema
-
-Apply schema updates:
-```bash
-# Production
-npm -w worker run db:apply
-
-# Local development
-npm -w worker run db:apply:local
-```
-
-### Data Backup
-
-D1 databases are automatically replicated by Cloudflare. For manual backups:
-```bash
-# Export data (when available)
-npx wrangler d1 export mack-link --output=backup.sql
-```
-
-## 11. Scaling Considerations
-
-### Free Tier Limits
-
-Monitor usage in Cloudflare Dashboard:
-- **Worker requests**: 100,000/day
-- **D1 operations**: 5M reads, 100K writes/day (free tier)
-- **D1 storage**: 1GB
-
-### Upgrading
-
-If you exceed free tier:
-- **Workers Paid**: $5/month for 10M requests
-- **D1 Paid**: Usage-based pricing for additional operations
-
-## 12. Troubleshooting
-
-### Common Issues
-
-**Worker not deploying:**
-```bash
-# Check authentication
-npx wrangler whoami
-
-# Check configuration
-npx wrangler deploy --dry-run
-
-# View detailed logs
-npx wrangler tail
-```
-
-**OAuth not working:**
-- Verify callback URLs match exactly: `https://yourdomain.com/auth/callback`
-- Check client ID/secret are correct
-- Ensure HTTPS in production
-- Check `AUTHORIZED_USER` environment variable
-
-**Admin UI showing localhost URLs:**
-- Ensure `OAUTH_CLIENT_ID` repository secret is set
-- Check CI/CD environment variable injection
-- Verify build process includes environment variables
-
-**Database errors:**
-- Ensure D1 database is created and bound
-- Run schema migration: `npm -w worker run db:apply`
-- Check database ID in `wrangler.jsonc`
-
-### Debugging Tools
-
-```bash
-# View worker logs in real-time
-npx wrangler tail
-
-# Test worker locally
-npx wrangler dev
-
-# Check D1 database
-npx wrangler d1 execute mack-link --local --command="SELECT * FROM links LIMIT 5"
-
-# View CI/CD logs
-# Check GitHub Actions tab in your repository
-```
-
-## 13. Security Checklist
-
-- [ ] HTTPS enabled everywhere
-- [ ] Secrets stored securely (not in code)
-- [ ] OAuth app restricted to production domains
-- [ ] User authorization implemented
-- [ ] CORS configured properly
-- [ ] Error handling doesn't expose sensitive data
-
----
-
-**Your URL shortener is now live! 🎉**
-
-Monitor the Cloudflare Dashboard for performance and usage metrics.
+Rollback: `npm -w @mack-link/worker exec -- wrangler rollback`.
+
+## First-time setup (new account or fork)
+
+1. `npm install`, then `npx wrangler login`.
+2. Create the database and put its ID in `d1_databases[0].database_id`:
+   ```bash
+   npm -w @mack-link/worker exec -- wrangler d1 create mack-link
+   ```
+3. Apply the schema: `npm run db:apply:prod`.
+4. Edit `apps/worker/wrangler.jsonc` for your hostname: `routes`
+   (pattern + `zone_name`), `ALLOWED_ORIGINS`. The zone must be on the
+   same Cloudflare account; the Worker route needs a proxied DNS record
+   for the hostname (e.g. `AAAA link → 100::`, proxied).
+5. Create the Access app (above) and set `TEAM_DOMAIN` / `POLICY_AUD`.
+6. `npm run deploy`, then `npm run validate:prod`.
+7. For CI, add the two GitHub secrets.
+
+Hard-coded production URLs also live in `apps/worker/src/cors.js`
+(always-allowed origin) and the `validate:prod` script in `package.json`.
+
+## Troubleshooting
+
+- **Deploy fails with an auth error** — check the token has all three
+  permissions above and `CLOUDFLARE_ACCOUNT_ID` is set.
+- **Deploy fails on the route** — the token is missing Workers Routes: Edit
+  on the zone, or the zone isn't on this account.
+- **`/admin` or `/api/*` returns 401 from the Worker** — no valid Access
+  JWT: check the Access app covers the path and `POLICY_AUD` matches.
+- **Database errors** — confirm the D1 ID in `wrangler.jsonc` and run
+  `npm run db:apply:prod`.
+- **Live logs** — `npm run logs:tail`.

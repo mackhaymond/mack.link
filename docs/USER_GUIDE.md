@@ -7,8 +7,9 @@ Complete guide on how to use your Mack.link URL shortener admin interface.
 ### Accessing Your Admin Panel
 
 1. **Visit your admin URL**: `https://yourdomain.com/admin`
-2. **Sign in with GitHub**: Click the "Sign in with GitHub" button
-3. **Authorize the app**: Grant permission if prompted
+2. **Sign in**: Cloudflare Access shows its login page; sign in with the
+   identity provider it offers (GitHub)
+3. **Land on the dashboard**: Access sends you back to `/admin`
 
 > 💡 **Tip**: Bookmark your admin panel for quick access!
 
@@ -193,8 +194,8 @@ Your admin panel works great on mobile devices:
 - Try refreshing the page
 
 **❓ Can't sign in:**
-- Verify you're using the correct GitHub account
-- Check if your account is authorized by the admin
+- Verify you're using the correct GitHub account / email
+- Check that your email is allowed by the Cloudflare Access policy
 - Clear browser cookies and try again
 
 ### Getting Help
@@ -244,7 +245,7 @@ https://example.com?utm_source=twitter&utm_medium=social&utm_campaign=spring2024
 
 You now know how to make the most of your Mack.link URL shortener. Create awesome short links, track their performance, and optimize your content sharing strategy!
 
-**Need more help?** Check out the [Setup Guide](./SETUP.md) for deployment instructions or [API Documentation](./API.md) for advanced integrations.
+**Need more help?** Check out the [Deployment Guide](./DEPLOYMENT.md) for deployment instructions or [API Documentation](./API.md) for advanced integrations.
 
 ---
 

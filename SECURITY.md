@@ -26,19 +26,20 @@ in this repo):
 | `/admin/*`                 | protected  | verify `Cf-Access-Jwt-Assertion`   |
 | `/api/*` (everything else) | protected  | verify `Cf-Access-Jwt-Assertion`   |
 
-JWT verification (`worker/src/access.js`): RS256, JWKS-cached
+JWT verification (`apps/worker/src/access.js`): RS256, JWKS-cached
 per-isolate for 1h, checks `iss` matches `TEAM_DOMAIN`, `aud` includes
 `POLICY_AUD`, `exp`/`nbf` within bounds. JWKS fetched lazily from
 `<TEAM_DOMAIN>/cdn-cgi/access/certs`.
 
-Belt-and-suspenders: the Worker also rejects (403) any verified identity
-whose login doesn't match `AUTHORIZED_USER`. Access's Allow policy
-should already prevent this, but if the policy is ever disabled while
-the app stays Required, the Worker still rejects unknown identities.
+Authorization is solely Access's Allow policy: the former Worker-side
+`AUTHORIZED_USER` check was removed in Sprint 2b (see the comment on
+`requireAuth` in `apps/worker/src/auth.js`). Any identity Access lets
+through is scoped to its own links via `owner_id`.
 
-`*.workers.dev` bypass: the workers.dev backend URL is NOT gated by
-Access. JWT verification rejects unauthenticated requests there too
-(no `Cf-Access-Jwt-Assertion` header → 401 from the Worker).
+`*.workers.dev` / preview URLs: disabled (`workers_dev: false`,
+`preview_urls: false` in `apps/worker/wrangler.jsonc`), so the Worker is
+only reachable through the Access-protected hostname. Requests without a
+`Cf-Access-Jwt-Assertion` header get 401 from the Worker regardless.
 
 ### Dev bypass (local-only, defense in depth)
 
@@ -46,7 +47,7 @@ Access. JWT verification rejects unauthenticated requests there too
 Worker returns a mock user iff ALL of these hold:
 
 1. `env.AUTH_DISABLED === 'true'`
-2. `env.ENVIRONMENT === 'development'` (only ever set in `worker/.dev.vars`)
+2. `env.ENVIRONMENT === 'development'` (only ever set in `apps/worker/.dev.vars`)
 3. Request host (derived from `request.url`, not the `Host` header) is
    `localhost` / `127.0.0.1`
 
@@ -57,12 +58,14 @@ structurally impossible to enable in prod even if `AUTH_DISABLED` leaks.
 
 Sprint 2a removed the in-Worker OAuth + JWT pipeline. The user should
 delete these from production (no automated cleanup — the user retains
-deployment trigger):
+deployment trigger). They were set on the Worker's old script name,
+`worker` (renamed to `mack-link`, which has no secrets); deleting that old
+script removes them too:
 
 ```bash
-wrangler secret delete JWT_SECRET
-wrangler secret delete GITHUB_CLIENT_ID
-wrangler secret delete GITHUB_CLIENT_SECRET
+wrangler secret delete JWT_SECRET --name worker
+wrangler secret delete GITHUB_CLIENT_ID --name worker
+wrangler secret delete GITHUB_CLIENT_SECRET --name worker
 ```
 
 And from the GitHub Actions repository secrets:
@@ -75,7 +78,8 @@ The deployed Worker uses **only** Cloudflare's V8 isolate runtime and the
 following bound services:
 
 - `DB` — Cloudflare D1 (SQLite)
-- `ASSETS` — Cloudflare Static Assets binding (serves `admin/dist/`)
+- `ASSETS` — Cloudflare Static Assets binding (serves `apps/admin/dist/`)
+- `RL_*` — Cloudflare Rate-Limit bindings
 - Cloudflare Access — protects `/admin*` and `/api/*` (configured in
   the dashboard, not this repo)
 
@@ -101,7 +105,7 @@ migration. We track the latest patch line that keeps the `./config` export
 
 Tracking: revisit when `@cloudflare/vitest-pool-workers` ships a release
 that preserves backwards compatibility for `defineWorkersProject` or
-provides a clean migration path. The `worker/wrangler.jsonc`
+provides a clean migration path. The `apps/worker/wrangler.jsonc`
 `compatibility_date` is intentionally pinned to a value supported by the
 bundled `workerd` (currently `2026-03-10`) so local tests don't fall back
 silently. Bump together.
@@ -110,7 +114,7 @@ silently. Bump together.
 
 - Auth boundary: Cloudflare Access at the edge; Worker verifies
   `Cf-Access-Jwt-Assertion` RS256 JWT against `<TEAM_DOMAIN>/cdn-cgi/access/certs`
-  (`worker/src/access.js`)
+  (`apps/worker/src/access.js`)
 - Dev-auth bypass requires **all three** of `AUTH_DISABLED=true`,
   `ENVIRONMENT=development`, and a localhost request URL; production
   deployments never set `ENVIRONMENT` so the bypass is structurally

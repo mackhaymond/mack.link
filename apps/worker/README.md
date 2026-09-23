@@ -1,25 +1,31 @@
-# Worker (Cloudflare Worker)
+# @mack-link/worker
 
-This is the Cloudflare Worker for mack.link. Most development tasks should be run from the repository root using npm workspaces.
+The Cloudflare Worker (`mack-link`) behind link.mackhaymond.co: short-link
+redirects, the `/api/*` REST API, the daily cleanup cron, and `/admin`
+(served from `../admin/dist` via the Static Assets binding). Run tasks from
+the repo root.
 
 ## Common tasks (from repo root)
 
-- Install dependencies (all workspaces):
-  - `npm ci`
-- Start Worker in dev (builds admin assets and runs wrangler dev):
-  - `npm run dev:worker`
-  - or start both Worker + Admin: `npm run dev`
-- Build only the admin app (the worker bundle no longer embeds it since S1; it's served via Static Assets):
-  - `npm -w worker run build`
-- Deploy to production (builds admin + worker, then deploys):
-  - `npm run deploy`
-- Apply D1 schema locally:
-  - `npm -w worker run db:apply:local`
-- Apply D1 schema to production:
-  - `npm -w worker run db:apply`
-- Run tests:
-  - `npm -w worker run test`
+- Dev server on :8787 (needs `apps/worker/.dev.vars`, see
+  `.dev.vars.example`): `npm run dev:worker`, or `npm run dev` for
+  worker + admin
+- Tests: `npm run build && npm test` (or
+  `npm -w @mack-link/worker run test:watch`)
+- Lint: `npm run lint`
+- D1 migrations: `npm run db:apply:local` / `npm run db:apply:prod`
+- Deploy: `npm run deploy` (CI does this on `main`)
+- Production logs: `npm run logs:tail`
 
 ## Notes
-- Since S1, the admin UI is served by Cloudflare's Static Assets binding (`env.ASSETS`) from `admin/dist/`. The Worker bundle no longer embeds it; `worker/src/routes/admin.js` is a thin delegator that strips the `/admin` URL prefix and forwards to `env.ASSETS.fetch()`. The `directory` path in `wrangler.jsonc` (`../admin/dist`) is resolved relative to where `wrangler deploy` runs (the `worker/` workspace).
 
+- Config lives in `wrangler.jsonc` (route, D1, rate limits, cron, Access
+  vars). Its `assets.directory` (`../admin/dist`) is resolved relative to
+  this directory, so the admin must be built before `wrangler dev`,
+  `deploy` or the tests.
+- `src/routes/admin.js` strips the `/admin` prefix and forwards to
+  `env.ASSETS.fetch()`.
+- Migrations: `src/migrations/NNN_*.sql`, applied by `scripts/migrate.mjs`;
+  `src/schema.sql` is for fresh installs.
+
+See [AGENTS.md](../../AGENTS.md) and [docs/DEPLOYMENT.md](../../docs/DEPLOYMENT.md).

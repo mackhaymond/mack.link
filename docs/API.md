@@ -37,10 +37,31 @@ curl -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
      https://link.mackhaymond.co/api/links
 ```
 
-The Worker's previous GitHub OAuth flow (`GET /api/auth/github`,
-`GET /admin/auth/callback`) was removed in Sprint 2a. The only
-auth-related endpoint left is `POST /api/auth/logout`, which returns
-the Cloudflare Access logout URL for the SPA to navigate to.
+The Worker has no login or callback endpoints of its own. The only
+auth-related endpoint is `POST /api/auth/logout`, which returns the
+Cloudflare Access logout URL for the SPA to navigate to.
+
+In local dev (`npm run dev`) the Worker skips Access and returns a mock
+user for localhost requests; see [AGENTS.md](../AGENTS.md#dev-auth-defense-in-depth).
+
+## 🧭 Request Routing
+
+One Worker (`apps/worker/src/routes.js`) serves the whole hostname:
+
+| Path | Handler | Auth |
+|---|---|---|
+| `/` | Marketing homepage | public |
+| `/{shortcode}` | `routes/redirect.js` | public |
+| `/api/password/verify` | `routes/password.js` | public |
+| `/api/*` | `routes/routerApi.js` | Cloudflare Access |
+| `/admin/*` | `routes/admin.js` → Static Assets binding (`apps/admin/dist`) | Cloudflare Access |
+
+The admin SPA is built by Vite with `base: '/admin/'` and served by
+Cloudflare's Static Assets binding rather than bundled into the Worker.
+`run_worker_first: true` in `wrangler.jsonc` makes the Worker handle every
+request, so only `/admin/*` can reach the assets; unknown paths under
+`/admin/` fall back to `index.html` for client-side routing.
+Because the SPA and API share an origin, the admin needs no CORS.
 
 ---
 
@@ -70,21 +91,26 @@ curl -I https://link.mackhaymond.co/demo
 
 ### Password Protected Links
 
-#### `POST /{shortcode}`
+#### `POST /api/password/verify`
 
-Submit password for protected links.
+Submit the password for a protected link (used by the Worker's password
+prompt page). Not Access-gated.
 
 **Request Body:**
 ```json
 {
+  "shortcode": "my-link",
   "password": "your-password-here"
 }
 ```
 
 **Response:**
-- `200` - Password correct, sets access cookie
+- `200` - `{ "success": true, ... }`; sets an httpOnly session cookie
+  scoped to `/{shortcode}`
+- `400` - Missing shortcode or password
 - `401` - Invalid password
 - `404` - Link not found
+- `429` - Too many attempts (10/min per shortcode + IP)
 
 ---
 
@@ -363,9 +389,10 @@ Get current authenticated user information.
 **Response:**
 ```json
 {
-  "login": "your-username",
-  "id": 123456,
-  "avatar_url": "https://avatars.githubusercontent.com/u/123456",
+  "login": "you@example.com",
+  "email": "you@example.com",
+  "id": "<Access sub claim>",
+  "avatar_url": "",
   "name": "Your Name"
 }
 ```
@@ -430,18 +457,26 @@ interface User {
 
 ## Rate Limits
 
-Refer to Cloudflare’s current limits for Workers and D1. Actual quotas vary by plan and are subject to change. For most personal projects on free tiers, this application will comfortably operate within default limits.
+Enforced with Cloudflare Rate-Limit bindings (per Cloudflare location,
+60-second windows); exceeding one returns `429`:
+
+- Link create: 10/min
+- Link update/delete: 30/min
+- Bulk operations: 10/min
+- Password verify: 10/min per shortcode + IP
 
 ## CORS
 
-- Admin routes under `/admin` are same-origin and do not require CORS.
-- API routes include permissive CORS headers: the worker echoes the request `Origin` when present (or `*`), allows credentials, and sets `Vary: Origin`.
+- Admin routes under `/admin` are same-origin and get no CORS headers.
+- API routes echo the request `Origin` only if it is on the allow-list
+  (`https://link.mackhaymond.co` plus `ALLOWED_ORIGINS`; localhost origins
+  in dev bypass), with credentials allowed. Never `*`.
 
 Example headers:
 ```
-Access-Control-Allow-Origin: https://your-site.example
+Access-Control-Allow-Origin: https://link.mackhaymond.co
 Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS
-Access-Control-Allow-Headers: Content-Type, Authorization
+Access-Control-Allow-Headers: Content-Type, Authorization, x-dev-auth
 Access-Control-Allow-Credentials: true
 Vary: Origin
 ```
