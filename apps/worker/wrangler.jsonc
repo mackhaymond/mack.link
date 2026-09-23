@@ -6,10 +6,12 @@
 	"$schema": "../../node_modules/wrangler/config-schema.json",
 	"name": "mack-link",
 	"main": "src/index.js",
-	// The hostname is declared here (not click-ops'd in the dashboard) so a
-	// deploy is the whole source of truth. Cloudflare Access sits in front
-	// of this hostname for /admin* and /api/*; see SECURITY.md.
-	"routes": [{ "pattern": "link.mackhaymond.co/*", "zone_name": "mackhaymond.co" }],
+	// Custom Domain (not a zone route): Cloudflare creates and owns the DNS
+	// record + cert for this hostname, so a deploy is the whole source of
+	// truth. A plain route needs a separate proxied DNS record, and that
+	// record had silently gone missing. Cloudflare Access sits in front of
+	// this hostname for /admin* and /api/*; see SECURITY.md.
+	"routes": [{ "pattern": "link.mackhaymond.co", "custom_domain": true }],
 	// Only reachable through the route above - no *.workers.dev URL or
 	// preview URLs that would sidestep the Access policy on the hostname.
 	"workers_dev": false,
