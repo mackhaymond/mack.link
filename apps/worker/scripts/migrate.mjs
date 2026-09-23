@@ -5,7 +5,7 @@
  * Tracks applied migrations in a `migrations` table:
  *   CREATE TABLE migrations (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)
  *
- * Each file in worker/src/migrations/<NNN>_*.sql is an idempotent migration.
+ * Each file in apps/worker/src/migrations/<NNN>_*.sql is an idempotent migration.
  * The runner records each ID after success; subsequent runs skip already-applied
  * files. ALTER-style schema changes that SQLite can't express idempotently get
  * handled here via PRAGMA table_info() checks.
@@ -14,16 +14,9 @@
  *   node scripts/migrate.mjs --local    # against the local Miniflare D1
  *   node scripts/migrate.mjs --remote   # against production D1
  *
- * S3: Database name defaults to `mack-link` (prod) but is overridable via
- * the `D1_DATABASE_NAME` env var so the PR-preview CI job can target the
- * staging D1 (`mack-link-staging`) without forking the runner. Example:
- *   D1_DATABASE_NAME=mack-link-staging node scripts/migrate.mjs --remote
- *
- * The env-var approach was picked over `wrangler --env staging` flag
- * passthrough because (a) it's a single-line change, (b) wrangler resolves
- * `d1 execute <DATABASE>` account-wide rather than env-scoped, so the
- * positional arg is the actual selector regardless of --env, and (c) the
- * migrations table is account-wide too (per-DB).
+ * Database name defaults to `mack-link` (prod) but is overridable via the
+ * `D1_DATABASE_NAME` env var, e.g. to test against a scratch D1:
+ *   D1_DATABASE_NAME=mack-link-scratch node scripts/migrate.mjs --remote
  */
 
 import { spawnSync } from 'node:child_process';

@@ -6,8 +6,8 @@ node_modules/
 **/dist/
 **/dist-ssr/
 # Workspace lockfiles (monorepo uses root lockfile)
-worker/package-lock.json
-admin/package-lock.json
+apps/*/package-lock.json
+packages/*/package-lock.json
 
 # OS files
 .DS_Store
