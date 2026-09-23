@@ -22,8 +22,9 @@ function normalizeWorkerOrigin() {
   // 2) Otherwise, derive from API base if available
   const api = parseUrlSafe(API_BASE)
   if (api) return { protocol: api.protocol.replace(':',''), host: api.host }
-  // 3) Fallback to localhost worker
-  return { protocol: 'http', host: 'localhost:8787' }
+  // 3) Same origin: in prod the worker serves this SPA at /admin, so the
+  //    page's own host is the short-link host. No build-time env needed.
+  return { protocol: window.location.protocol.replace(':',''), host: window.location.host }
 }
 
 export function getWorkerOrigin() {

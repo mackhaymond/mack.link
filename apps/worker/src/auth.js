@@ -13,7 +13,7 @@ import { logger } from './logger.js';
 //   `npm run dev:ai` mode where Access doesn't intercept localhost. The
 //   bypass returns a mock user iff ALL of these hold:
 //     1. env.AUTH_DISABLED === 'true'      (must be explicitly enabled)
-//     2. env.ENVIRONMENT === 'development' (only ever set in worker/.dev.vars)
+//     2. env.ENVIRONMENT === 'development' (only ever set in apps/worker/.dev.vars)
 //     3. Host header is localhost / 127.0.0.1
 //   Production env never has #2, so the bypass cannot trigger even if #1
 //   leaked into prod by accident.

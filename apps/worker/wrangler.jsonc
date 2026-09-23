@@ -3,9 +3,17 @@
  * https://developers.cloudflare.com/workers/wrangler/configuration/
  */
 {
-	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "worker",
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "mack-link",
 	"main": "src/index.js",
+	// The hostname is declared here (not click-ops'd in the dashboard) so a
+	// deploy is the whole source of truth. Cloudflare Access sits in front
+	// of this hostname for /admin* and /api/*; see SECURITY.md.
+	"routes": [{ "pattern": "link.mackhaymond.co/*", "zone_name": "mackhaymond.co" }],
+	// Only reachable through the route above - no *.workers.dev URL or
+	// preview URLs that would sidestep the Access policy on the hostname.
+	"workers_dev": false,
+	"preview_urls": false,
 	// Bump alongside @cloudflare/vitest-pool-workers + wrangler upgrades so
 	// local Miniflare doesn't fall back to its bundled workerd date.
 	// vitest-pool-workers@0.12.21 ships workerd@1.20260310.x.
@@ -16,7 +24,7 @@
 	},
 	// S1: serve the admin SPA from Cloudflare's Static Assets infrastructure
 	// instead of bundling the React build into the Worker JS. `directory` is
-	// resolved relative to where wrangler runs (worker/), so `../admin/dist`
+	// resolved relative to this file (apps/worker/), so `../admin/dist`
 	// points at the Vite output. `not_found_handling` lets deep links like
 	// /admin/dashboard fall back to index.html for client-side routing.
 	//
@@ -25,7 +33,7 @@
 	// which silently breaks routing in three ways:
 	//   1. `/` would serve `admin/dist/index.html` (the SPA) instead of the
 	//      marketing homepage rendered by routes.js -> renderHomeHtml().
-	//   2. `/favicon.svg`, `/vite.svg` etc. that happen to live in
+	//   2. `/favicon.svg` etc. that happen to live in
 	//      `admin/dist/` would be served from the dist root rather than
 	//      under `/admin/*`, polluting the public surface.
 	//   3. A shortcode that collides with any file in `admin/dist/` (e.g.
@@ -91,10 +99,7 @@
 		}
 	],
 	"vars": {
-		"SESSION_MAX_AGE": "28800",
-		"SESSION_COOKIE_NAME": "__Host-link_session",
 		"ALLOWED_ORIGINS": "https://link.mackhaymond.co",
-		"ALLOWED_REDIRECT_URIS": "https://link.mackhaymond.co/admin/auth/callback",
 		"ANALYTICS_RETENTION_DAYS": "365",
 		"TEAM_DOMAIN": "https://mackhaymond.cloudflareaccess.com",
 		"POLICY_AUD": "fbbe26349cce35544854c354d84048ea31952d9a4dec9975c7a550d27f128f3e"

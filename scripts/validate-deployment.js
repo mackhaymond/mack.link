@@ -296,7 +296,7 @@ class DeploymentValidator {
     }
 
     await this.test('Favicon serves correctly', async () => {
-      const response = await this.fetch('/admin/favicon.jpg');
+      const response = await this.fetch('/admin/favicon.svg');
       if (response.status !== 200) throw new Error(`Expected 200, got ${response.status}`);
       const contentType = response.headers.get('content-type');
       if (!contentType.includes('image/')) throw new Error(`Expected image, got ${contentType}`);

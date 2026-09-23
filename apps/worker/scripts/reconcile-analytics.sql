@@ -1,5 +1,5 @@
 -- Migration script to reconcile analytics data inconsistencies
--- Run with: npx wrangler d1 execute mack-link --file src/migrate-analytics.sql [--remote]
+-- Run with: npm run db:reconcile:analytics:local  (or :prod)
 
 -- 1. Update the analytics:_all:totalClicks counter to match sum of all link clicks
 INSERT OR REPLACE INTO counters (name, value)

@@ -3,6 +3,12 @@
 /* Use class-based dark mode for Tailwind v4 */
 @custom-variant dark (&:where(.dark *));
 
+/* Extra-small breakpoint used by Analytics.jsx (`xs:`). This used to live in
+   a tailwind.config.js that v4 never loaded, so the classes were no-ops. */
+@theme {
+  --breakpoint-xs: 475px;
+}
+
 /* Color scheme adapts to theme */
 :root {
   color-scheme: light dark;

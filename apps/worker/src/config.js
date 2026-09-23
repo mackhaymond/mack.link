@@ -7,7 +7,7 @@
  * Cf-Access-Jwt-Assertion header on localhost) requires BOTH:
  *   - AUTH_DISABLED=true
  *   - ENVIRONMENT=development
- * ENVIRONMENT is only ever set in worker/.dev.vars (never in
+ * ENVIRONMENT is only ever set in apps/worker/.dev.vars (never in
  * wrangler.jsonc vars / prod environment), so production cannot
  * accidentally enter dev mode even if AUTH_DISABLED leaks in.
  *

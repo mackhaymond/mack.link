@@ -1,0 +1,18 @@
+# Copy to apps/worker/.dev.vars. NEVER commit .dev.vars.
+# This file is loaded automatically by `wrangler dev`.
+
+# Dev-auth bypass. Both must be set (and the request host must be
+# localhost) for the worker to skip Cloudflare Access and serve a mock user.
+AUTH_DISABLED=true
+ENVIRONMENT=development
+
+# Allow cookies without the Secure flag (needed for http://localhost).
+SESSION_ALLOW_INSECURE_COOKIES=true
+
+# Comma-separated list of origins allowed via CORS.
+ALLOWED_ORIGINS=http://localhost:5173,http://localhost:8787,http://127.0.0.1:5173,http://127.0.0.1:8787
+
+# Optional: override the mock user shown when AUTH_DISABLED=true.
+# AUTH_DISABLED_USER_LOGIN=ai-dev
+# AUTH_DISABLED_USER_NAME=AI Developer
+# AUTH_DISABLED_USER_AVATAR_URL=https://avatars.githubusercontent.com/u/0?v=4

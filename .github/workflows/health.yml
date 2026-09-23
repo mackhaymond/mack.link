@@ -5,34 +5,16 @@ on:
     - cron: "0 2 * * *" # daily at 02:00 UTC
   workflow_dispatch:
 
-env:
-  NODE_VERSION: "20"
-  PRODUCTION_URL: "https://link.mackhaymond.co"
-
 jobs:
   health:
     name: Daily Health Check
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: package-lock.json
+          node-version-file: .nvmrc
 
-      - name: Install root deps (for scripts)
-        run: |
-          if [ -f package-lock.json ]; then npm ci; else echo "No root deps"; fi
-
-      - name: Endpoint health
-        run: node scripts/validate-deployment.js ${{ env.PRODUCTION_URL }}
-
-
-      - name: Summary
-        run: |
-          echo "✅ Health check completed for ${{ env.PRODUCTION_URL }}"
-
+      # validate-deployment.js only uses Node built-ins - no npm ci needed.
+      - run: npm run validate:prod
