@@ -225,7 +225,7 @@ function renderErrorHtml({ status, title, subtitle, nonce }) {
         <h1 class="title">${escapeHtml(String(title))}</h1>
         <p class="subtitle">${escapeHtml(String(subtitle))}</p>
         <div class="row">
-          <a class="btn" href="https://link.mackhaymond.co/admin">Open Management</a>
+          <a class="btn" href="/admin">Open Management</a>
           <a class="btn" href="/">Go Home</a>
         </div>
         <div class="footer">Error ${escapeHtml(String(status))} • Press <code class="k">⌘</code>/<code class="k">Ctrl</code> + <code class="k">L</code> to try another link</div>

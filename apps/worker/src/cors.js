@@ -4,7 +4,7 @@ import { getConfig, isDevBypassEligible } from './config.js';
  * Always-allowed prod origin. Add additional production origins via the
  * ALLOWED_ORIGINS env var (comma-separated).
  */
-const ALWAYS_ALLOWED_PROD = ['https://link.mackhaymond.co'];
+const ALWAYS_ALLOWED_PROD = ['https://link.mackhaymond.co', 'https://link.mackhaymond.com'];
 
 /**
  * Localhost origins are only auto-allowed in dev bypass mode.

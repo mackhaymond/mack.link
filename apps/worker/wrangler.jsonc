@@ -11,7 +11,10 @@
 	// truth. A plain route needs a separate proxied DNS record, and that
 	// record had silently gone missing. Cloudflare Access sits in front of
 	// this hostname for /admin* and /api/*; see SECURITY.md.
-	"routes": [{ "pattern": "link.mackhaymond.co", "custom_domain": true }],
+	"routes": [
+		{ "pattern": "link.mackhaymond.co", "custom_domain": true },
+		{ "pattern": "link.mackhaymond.com", "custom_domain": true }
+	],
 	// Only reachable through the route above - no *.workers.dev URL or
 	// preview URLs that would sidestep the Access policy on the hostname.
 	"workers_dev": false,
@@ -101,7 +104,7 @@
 		}
 	],
 	"vars": {
-		"ALLOWED_ORIGINS": "https://link.mackhaymond.co",
+		"ALLOWED_ORIGINS": "https://link.mackhaymond.co,https://link.mackhaymond.com",
 		"ANALYTICS_RETENTION_DAYS": "365",
 		"TEAM_DOMAIN": "https://mackhaymond.cloudflareaccess.com",
 		"POLICY_AUD": "fbbe26349cce35544854c354d84048ea31952d9a4dec9975c7a550d27f128f3e"

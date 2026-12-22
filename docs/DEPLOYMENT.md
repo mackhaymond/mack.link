@@ -66,7 +66,7 @@ Repo → Settings → Secrets and variables → Actions:
 
 | Secret | Value |
 |---|---|
-| `CLOUDFLARE_API_TOKEN` | API token with **Account › Workers Scripts: Edit**, **Zone › Workers Routes: Edit** (zone `mackhaymond.co`) and **Account › D1: Edit** |
+| `CLOUDFLARE_API_TOKEN` | API token with **Account › Workers Scripts: Edit**, **Zone › Workers Routes: Edit** (zones `mackhaymond.co` and `mackhaymond.com`) and **Account › D1: Edit** |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
 
 That is the whole secret surface. Older secrets (`OAUTH_CLIENT_ID`,
