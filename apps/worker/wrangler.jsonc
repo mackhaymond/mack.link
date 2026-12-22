@@ -11,10 +11,12 @@
 	// truth. A plain route needs a separate proxied DNS record, and that
 	// record had silently gone missing. Cloudflare Access sits in front of
 	// this hostname for /admin* and /api/*; see SECURITY.md.
-	"routes": [
-		{ "pattern": "link.mackhaymond.co", "custom_domain": true },
-		{ "pattern": "link.mackhaymond.com", "custom_domain": true }
-	],
+	//
+	// OFFLINE since 2026-12-22: Mack doesn't use it. The Worker and D1 data are
+	// kept, with no hostname, no cron and the CI workflow disabled. To bring it
+	// back, restore the two arrays below, re-enable the workflow, and deploy:
+	//   { "pattern": "link.mackhaymond.com", "custom_domain": true }
+	"routes": [],
 	// Only reachable through the route above - no *.workers.dev URL or
 	// preview URLs that would sidestep the Access policy on the hostname.
 	"workers_dev": false,
@@ -110,6 +112,6 @@
 		"POLICY_AUD": "fbbe26349cce35544854c354d84048ea31952d9a4dec9975c7a550d27f128f3e"
 	},
 	"triggers": {
-		"crons": ["0 3 * * *"]
+		"crons": [] // was "0 3 * * *" while live
 	}
 }

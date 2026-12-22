@@ -4,7 +4,7 @@ A fast, personal URL shortener. A single Cloudflare Worker handles
 redirects, the API and the React admin panel, with Cloudflare D1 for
 storage and Cloudflare Access guarding the admin side.
 
-✨ **[Live site](https://link.mackhaymond.co)** | 🔧 **[Admin Panel](https://link.mackhaymond.co/admin)** (owner only)
+_Offline since December 2026. The code still works; see `apps/worker/wrangler.jsonc` to bring it back._
 
 ## ✨ Features
 
